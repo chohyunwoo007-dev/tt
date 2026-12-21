@@ -181,6 +181,7 @@ let currentDiff = 'normal';
 let playerScore = 0, aiScore = 0, pointsPlayed = 0;
 let serveTurn = 'player', winnerText = '';
 let feedback = '', feedbackColor = '#fff', feedbackTimer = 0;
+let victoryStartedAt = 0;
 let hitWindowStart = 0, aiServeDelay = 0;
 
 let mx = W / 2, my = H * 0.72;
@@ -252,7 +253,7 @@ function scorePoint(scorer, customMsg) {
     aiScore++; playSound(320, 140, 0.25, 0.25); showMsg(customMsg || '실점...', '#ff5a5a');
   }
   pointsPlayed++;
-  if (playerScore >= 11 && playerScore - aiScore >= 2) { state = 'gameover'; winnerText = '플레이어 승리!'; }
+  if (playerScore >= 11 && playerScore - aiScore >= 2) { state = 'gameover'; winnerText = '플레이어 승리!'; victoryStartedAt = performance.now(); }
   else if (aiScore >= 11 && aiScore - playerScore >= 2) { state = 'gameover'; winnerText = 'AI 승리!'; }
 
   if (playerScore >= 10 && aiScore >= 10) serveTurn = serveTurn === 'player' ? 'ai' : 'player';
@@ -386,7 +387,41 @@ function drawRacket(p, rubberColor, sideColor, isPlayer) {
   ctx.translate(pos.x, pos.y);
 
   const tilt = (isPlayer ? p.vx * 3.5 : 0) + (isPlayer ? -p.swing * 0.45 : p.swing * 0.45);
-  ctx.rotate(tilt);
+
+  // 좌우 방향키를 누르면 라켓을 손목으로 돌리는 동작
+  const spinKey = isPlayer && (keys.ArrowLeft || keys.ArrowRight);
+  const spinDirection = keys.ArrowLeft ? -1 : 1;
+  const spinAngle = spinKey ? Math.sin(performance.now() * 0.018) * 1.05 * spinDirection : 0;
+  ctx.rotate(tilt + spinAngle);
+
+  // 드라이브는 불꽃 오라, 커트는 푸른 에너지 오라
+  const driveAura = isPlayer && keys.ArrowUp;
+  const cutAura = isPlayer && keys.ArrowDown;
+  if (driveAura || cutAura) {
+    const auraColor = driveAura ? '#ff542e' : '#28bfff';
+    const pulse = 0.78 + Math.sin(performance.now() * 0.025) * 0.22;
+    ctx.save();
+    ctx.globalAlpha = 0.78 * pulse;
+    ctx.shadowColor = auraColor;
+    ctx.shadowBlur = driveAura ? 25 : 22;
+    ctx.strokeStyle = auraColor;
+    ctx.lineWidth = scale * 0.20;
+    ctx.beginPath();
+    ctx.ellipse(0, scale * 0.08, scale * 1.02, scale * 1.10, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 라켓 둘레를 감싸는 작은 불꽃/푸른 에너지 조각
+    for (let i = 0; i < 7; i++) {
+      const a = performance.now() * (driveAura ? 0.009 : -0.008) + i * Math.PI * 2 / 7;
+      const fx = Math.cos(a) * scale * (0.92 + 0.10 * Math.sin(a * 3 + performance.now() * 0.02));
+      const fy = scale * 0.08 + Math.sin(a) * scale * 1.02;
+      ctx.fillStyle = driveAura ? (i % 2 ? '#ffb02e' : '#fff0a0') : (i % 2 ? '#147bff' : '#c8f7ff');
+      ctx.beginPath();
+      ctx.arc(fx, fy, scale * (driveAura ? 0.10 : 0.075), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
 
   const pitch = isPlayer ? (1 - p.swing * 0.35) : (1 - p.swing * 0.25);
   ctx.scale(1, pitch);
@@ -813,11 +848,55 @@ function draw() {
   ctx.fillText('방향키+클릭 → ↑:드라이브 / ↓:커트 / ←·→:횡회전 | 빠른 타이밍(PERFECT)일수록 구질·스핀 강화!', W/2, H - 16);
 
   if (state === 'gameover') {
-    ctx.fillStyle = 'rgba(0,0,0,0.72)'; ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = '#ffd700'; ctx.font = 'bold 44px Malgun Gothic';
-    ctx.fillText(winnerText, W/2, H/2 - 20);
-    ctx.fillStyle = '#fff'; ctx.font = '22px Malgun Gothic';
-    ctx.fillText('클릭하여 난이도 선택으로 돌아가기', W/2, H/2 + 32);
+    const elapsed = (performance.now() - victoryStartedAt) / 1000;
+    const won = winnerText === '플레이어 승리!';
+    ctx.fillStyle = 'rgba(0,0,0,0.76)';
+    ctx.fillRect(0, 0, W, H);
+
+    if (won) {
+      // 승리 시 반짝이는 광선과 폭죽 파티클
+      const cx = W / 2, cy = H / 2 - 30;
+      for (let i = 0; i < 28; i++) {
+        const a = i * Math.PI * 2 / 28 + elapsed * 0.65;
+        const inner = 65 + 10 * Math.sin(elapsed * 4 + i);
+        const outer = 175 + 18 * Math.sin(elapsed * 3 + i * 0.7);
+        ctx.strokeStyle = i % 2 ? 'rgba(255,190,40,0.65)' : 'rgba(255,245,170,0.8)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
+        ctx.lineTo(cx + Math.cos(a) * outer, cy + Math.sin(a) * outer);
+        ctx.stroke();
+
+        const px = cx + Math.cos(a + elapsed * 0.3) * (190 + 25 * Math.sin(elapsed * 2 + i));
+        const py = cy + Math.sin(a + elapsed * 0.3) * (125 + 20 * Math.cos(elapsed * 2 + i));
+        ctx.fillStyle = i % 3 ? '#ffd84a' : '#ffffff';
+        ctx.beginPath();
+        ctx.arc(px, py, 2.5 + 1.5 * Math.sin(elapsed * 5 + i), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const bounce = Math.sin(elapsed * 5) * 8;
+      ctx.save();
+      ctx.translate(0, bounce);
+      ctx.shadowColor = '#ff9f1c';
+      ctx.shadowBlur = 32;
+      ctx.fillStyle = '#ffd700';
+      ctx.font = 'bold 54px Malgun Gothic';
+      ctx.fillText('🏆 플레이어 승리!', W / 2, H / 2 - 18);
+      ctx.restore();
+
+      ctx.fillStyle = '#fff4c2';
+      ctx.font = 'bold 20px Malgun Gothic';
+      ctx.fillText('PERFECT MATCH!', W / 2, H / 2 + 35);
+    } else {
+      ctx.fillStyle = '#ff7777';
+      ctx.font = 'bold 44px Malgun Gothic';
+      ctx.fillText(winnerText, W / 2, H / 2 - 20);
+    }
+
+    ctx.fillStyle = '#fff';
+    ctx.font = '22px Malgun Gothic';
+    ctx.fillText('클릭하여 난이도 선택으로 돌아가기', W / 2, H / 2 + 85);
   }
 }
 
@@ -833,3 +912,6 @@ loop();
 """
 
 components.html(game_html, height=710)
+
+
+

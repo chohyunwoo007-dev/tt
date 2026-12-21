@@ -420,56 +420,81 @@ function drawRacket(p, rubberColor, sideColor, isPlayer) {
     ctx.stroke();
 
     if (driveAura) {
-      // 라켓 가장자리에서 위로 솟구치는 여러 갈래의 불꽃 혀
-      for (let i = 0; i < 17; i++) {
-        const a = (i / 17) * Math.PI * 2 + now * 0.0018;
-        const wobble = Math.sin(now * 0.018 + i * 2.1);
-        const bx = Math.cos(a) * scale * 0.83;
-        const by = scale * 0.08 + Math.sin(a) * scale * 0.90;
-        const length = scale * (0.30 + 0.20 * (0.5 + 0.5 * wobble));
-        const bend = Math.sin(now * 0.014 + i) * scale * 0.13;
-        const tipX = bx + Math.cos(a) * length * 0.45 + bend;
-        const tipY = by + Math.sin(a) * length - scale * 0.10;
+      // 불꽃은 항상 화면 위쪽으로 솟구치게 표현
+      for (let i = 0; i < 19; i++) {
+        const baseAngle = (i / 19) * Math.PI * 2;
+        const bx = Math.cos(baseAngle) * scale * 0.78;
+        const by = scale * 0.08 + Math.sin(baseAngle) * scale * 0.78;
+        const phase = (now * 0.0022 + i * 0.173) % 1;
+        const rise = scale * (0.28 + phase * 0.48);
+        const sway = Math.sin(now * 0.012 + i * 1.7) * scale * 0.13;
+        const tipX = bx + sway;
+        const tipY = by - rise;
 
         const flame = ctx.createLinearGradient(bx, by, tipX, tipY);
-        flame.addColorStop(0, '#ff2b08');
-        flame.addColorStop(0.48, '#ff7a12');
-        flame.addColorStop(0.82, '#ffd43b');
-        flame.addColorStop(1, 'rgba(255,245,170,0)');
+        flame.addColorStop(0, '#ff2500');
+        flame.addColorStop(0.38, '#ff5a0a');
+        flame.addColorStop(0.72, '#ffb51b');
+        flame.addColorStop(1, 'rgba(255,238,130,0)');
         ctx.fillStyle = flame;
         ctx.beginPath();
-        ctx.moveTo(bx - scale * 0.10, by);
-        ctx.quadraticCurveTo(bx - scale * 0.18 + bend, by - length * 0.48, tipX, tipY);
-        ctx.quadraticCurveTo(bx + scale * 0.12 + bend, by - length * 0.25, bx + scale * 0.10, by + scale * 0.04);
+        ctx.moveTo(bx - scale * 0.105, by);
+        ctx.quadraticCurveTo(bx - scale * 0.19 + sway, by - rise * 0.48, tipX, tipY);
+        ctx.quadraticCurveTo(bx + scale * 0.16 + sway, by - rise * 0.42, bx + scale * 0.105, by);
         ctx.closePath();
         ctx.fill();
       }
 
-      // 뜨거운 불티가 위로 튀는 효과
-      for (let i = 0; i < 22; i++) {
-        const phase = (now * 0.0017 + i * 0.618) % 1;
-        const angle = i * 2.399 + now * 0.002;
-        const orbit = scale * (0.78 + 0.22 * Math.sin(i * 4.1));
-        const sx = Math.cos(angle) * orbit;
-        const sy = scale * 0.08 + Math.sin(angle) * orbit - phase * scale * 0.72;
+      // 불티도 아래로 떨어지지 않고 위로 날아오르며 사라짐
+      for (let i = 0; i < 25; i++) {
+        const phase = (now * 0.0014 + i * 0.137) % 1;
+        const angle = i * 2.399;
+        const startX = Math.cos(angle) * scale * 0.72;
+        const startY = scale * 0.08 + Math.sin(angle) * scale * 0.72;
+        const sx = startX + Math.sin(now * 0.009 + i) * scale * 0.12;
+        const sy = startY - phase * scale * 0.95;
         ctx.globalAlpha = (1 - phase) * 0.95;
-        ctx.fillStyle = i % 3 === 0 ? '#fff6a0' : (i % 2 ? '#ffb323' : '#ff4b13');
+        ctx.fillStyle = i % 4 === 0 ? '#fff6b0' : (i % 2 ? '#ffb323' : '#ff4b13');
         ctx.shadowColor = '#ff5a0a';
         ctx.shadowBlur = scale * 0.20;
         ctx.beginPath();
         ctx.arc(sx, sy, scale * (0.025 + 0.035 * (1 - phase)), 0, Math.PI * 2);
         ctx.fill();
       }
+
     } else {
-      for (let i = 0; i < 9; i++) {
-        const a = now * -0.008 + i * Math.PI * 2 / 9;
-        const fx = Math.cos(a) * scale * 0.95;
-        const fy = scale * 0.08 + Math.sin(a) * scale * 1.02;
-        ctx.fillStyle = i % 2 ? '#147bff' : '#c8f7ff';
+      // 커트: 라켓 둘레를 휘감는 선명한 푸른 물결/서리 에너지
+      ctx.save();
+      ctx.globalAlpha = 0.95;
+      ctx.lineWidth = scale * 0.13;
+      ctx.lineCap = 'round';
+      ctx.shadowColor = '#35caff';
+      ctx.shadowBlur = 25;
+      for (let ribbon = 0; ribbon < 3; ribbon++) {
+        ctx.strokeStyle = ribbon === 0 ? '#e0fbff' : (ribbon === 1 ? '#35caff' : '#1674ff');
         ctx.beginPath();
-        ctx.arc(fx, fy, scale * 0.085, 0, Math.PI * 2);
+        for (let j = 0; j <= 48; j++) {
+          const t = j / 48 * Math.PI * 2;
+          const a = t + now * (ribbon % 2 ? 0.006 : -0.005) + ribbon * 1.7;
+          const radius = scale * (0.88 + 0.10 * Math.sin(t * 3 + now * 0.012 + ribbon));
+          const x = Math.cos(a) * radius;
+          const y = scale * 0.08 + Math.sin(a) * radius * 1.08;
+          if (j === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      // 차가운 물방울과 얼음빛 파편
+      for (let i = 0; i < 15; i++) {
+        const a = now * -0.006 + i * Math.PI * 2 / 15;
+        const r = scale * (0.92 + 0.12 * Math.sin(now * 0.01 + i));
+        const fx = Math.cos(a) * r;
+        const fy = scale * 0.08 + Math.sin(a) * r * 1.05;
+        ctx.fillStyle = i % 2 ? '#65dfff' : '#efffff';
+        ctx.beginPath();
+        ctx.arc(fx, fy, scale * (0.035 + 0.025 * (0.5 + 0.5 * Math.sin(now * 0.02 + i))), 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.restore();
     }
     ctx.restore();
   }

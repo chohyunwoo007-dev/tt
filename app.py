@@ -9,6 +9,7 @@ game_html = """
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <style>
   body {
     margin: 0;
@@ -27,11 +28,21 @@ game_html = """
     border-radius: 14px;
     box-shadow: 0 12px 40px rgba(0,0,0,0.7);
     cursor: none;
+    width: min(960px, 100vw); height: auto; touch-action: none;
   }
+  #mobileControls { width: min(960px, 100vw); box-sizing: border-box; display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 7px; padding: 8px 5px 10px; }
+  #mobileControls button { min-height: 48px; border: 2px solid rgba(255,255,255,.7); border-radius: 10px; color: white; background: #26364b; font-size: clamp(12px,3vw,17px); font-weight: bold; touch-action: manipulation; }
+  #mobileControls button.active { outline: 3px solid #fff; filter: brightness(1.35); }
+  #btnDrive { background: #a83b22 !important; } #btnCut { background: #17658c !important; }
+  #btnSpinL, #btnSpinR { background: #51418b !important; } #btnHit { background: #19783d !important; }
 </style>
 </head>
 <body>
 <canvas id="game" width="960" height="680"></canvas>
+<div id="mobileControls" aria-label="모바일 조작 버튼">
+<button id="btnDrive" type="button">↑ 드라이브</button><button id="btnCut" type="button">↓ 커트</button>
+<button id="btnSpinL" type="button">← 스핀</button><button id="btnSpinR" type="button">→ 스핀</button>
+<button id="btnHit" type="button">타격 / 서브</button></div>
 <script>
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -269,11 +280,12 @@ function scorePoint(scorer, customMsg) {
   resetBall(serveTurn);
 }
 
-canvas.addEventListener('mousemove', e => {
+function updatePointer(e) {
   const rect = canvas.getBoundingClientRect();
-  mx = e.clientX - rect.left;
-  my = e.clientY - rect.top;
-});
+  mx = (e.clientX - rect.left) * W / rect.width;
+  my = (e.clientY - rect.top) * H / rect.height;
+}
+canvas.addEventListener('pointermove', updatePointer);
 
 function getPlayerShotSpin(mult = 1.0) {
   let spinX = 0;
@@ -282,7 +294,7 @@ function getPlayerShotSpin(mult = 1.0) {
   return spinX;
 }
 
-canvas.addEventListener('mousedown', () => {
+function handleHit() {
   initAudio();
   if (state === 'menu') {
     for (const b of btns) {
@@ -385,7 +397,28 @@ canvas.addEventListener('mousedown', () => {
       }
     }
   }
-});
+}
+
+canvas.addEventListener('pointerdown', e => { updatePointer(e); initAudio(); handleHit(); });
+
+// 모바일: 구질과 스핀 버튼을 눌러 선택하고 타격/서브 버튼으로 실행
+function toggleControl(buttonId, key, exclusiveKeys) {
+  const button = document.getElementById(buttonId);
+  button.addEventListener('click', () => {
+    const next = !keys[key];
+    const ids = {ArrowUp:'btnDrive', ArrowDown:'btnCut', ArrowLeft:'btnSpinL', ArrowRight:'btnSpinR'};
+    exclusiveKeys.forEach(other => { keys[other] = false; document.getElementById(ids[other]).classList.remove('active'); });
+    keys[key] = next; button.classList.toggle('active', next);
+    if (next && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+      racketSpin.angle = 0; racketSpin.direction = key === 'ArrowLeft' ? -1 : 1; racketSpin.active = true;
+    }
+  });
+}
+toggleControl('btnDrive','ArrowUp',['ArrowDown']);
+toggleControl('btnCut','ArrowDown',['ArrowUp']);
+toggleControl('btnSpinL','ArrowLeft',['ArrowRight']);
+toggleControl('btnSpinR','ArrowRight',['ArrowLeft']);
+document.getElementById('btnHit').addEventListener('click', () => { initAudio(); handleHit(); });
 
 // 3D 탁구채 그리기
 function drawRacket(p, rubberColor, sideColor, isPlayer) {
@@ -1001,7 +1034,4 @@ loop();
 </html>
 """
 
-components.html(game_html, height=710)
-
-
-
+components.html(game_html, height=790)

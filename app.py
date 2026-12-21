@@ -187,6 +187,24 @@ let mx = W / 2, my = H * 0.72;
 const player = { x: 0, y: 0.22, z: 0.0, vx: 0, vy: 0, px: 0, swing: 0 };
 const ai = { x: 0, y: 0.22, z: 1.0, swing: 0 };
 
+// 라켓에 공이 맞을 때 나타나는 시각 효과
+const hitEffects = [];
+
+function spawnHitEffect(x, y, z, color = '#fff2a8', power = 1) {
+  hitEffects.push({
+    x, y, z, color, power,
+    life: 1,
+    particles: Array.from({ length: 9 }, (_, i) => {
+      const angle = (Math.PI * 2 * i) / 9;
+      return {
+        angle,
+        speed: 0.035 + Math.random() * 0.035,
+        size: 2 + Math.random() * 2
+      };
+    })
+  });
+}
+
 const ball = {
   x: 0, y: 0.26, z: 0.1,
   prevZ: 0.1,
@@ -275,6 +293,7 @@ canvas.addEventListener('mousedown', () => {
       const targetZ = 0.72 + Math.random() * 0.14;
 
       ball.inPlay = true; ball.lastHitter = 'player'; ball.bouncesOnTarget = 0;
+      spawnHitEffect(ball.x, ball.y, ball.z, '#fff2a8', 1.0);
 
       if (keys.ArrowUp) {
         ball.shotType = 'drive';
@@ -304,6 +323,9 @@ canvas.addEventListener('mousedown', () => {
       const dx = Math.abs(ball.x - player.x);
       const dy = Math.abs(ball.y - player.y);
       if (dx < 0.24 && dy < 0.26) {
+        spawnHitEffect(ball.x, ball.y, ball.z,
+          ball.shotType === 'drive' ? '#ff7043' : (ball.shotType === 'cut' ? '#70dcff' : '#fff2a8'),
+          ball.shotType === 'drive' ? 1.35 : 1.0);
         const rt = hitWindowStart > 0 ? Math.floor(performance.now() - hitWindowStart) : 400;
 
         let timingTag = 'GOOD';
@@ -473,6 +495,12 @@ function drawNet3D() {
 }
 
 function update() {
+  // 타격 이펙트의 확산과 페이드아웃
+  for (let i = hitEffects.length - 1; i >= 0; i--) {
+    hitEffects[i].life -= 0.055;
+    if (hitEffects[i].life <= 0) hitEffects.splice(i, 1);
+  }
+
   if (state !== 'playing') return;
   const d = DIFFS[currentDiff];
 
@@ -600,6 +628,7 @@ function update() {
         ball.bouncesOnTarget = 0;
         ball.shotType = 'normal';
         player.swing = 0.7;
+        spawnHitEffect(ball.x, ball.y, ball.z, '#fff2a8', 1.0);
         hitWindowStart = 0;
         playHitSound(1.0); showMsg('GOOD!', '#fff');
       }
@@ -626,6 +655,8 @@ function update() {
       const spinX = (Math.random() - 0.5) * d.aiSpin * (doesDrive ? 2.2 : 1.4);
       const topspin = doesDrive ? 0.00050 : 0.00018;
 
+      spawnHitEffect(ball.x, ball.y, ball.z, doesDrive ? '#ff7043' : '#b9d7ff',
+        doesDrive ? 1.3 : 0.95);
       launchBallToTarget(tX, tZ, spd, spinX, topspin, 0.045);
       ball.lastHitter = 'ai';
       ball.bouncesOnTarget = 0;
@@ -652,6 +683,39 @@ function update() {
       }
     }
   }
+}
+
+function drawHitEffects() {
+  hitEffects.forEach(effect => {
+    const p = project(effect.x, effect.y, effect.z);
+    const progress = 1 - effect.life;
+    const radius = (10 + progress * 42) * effect.power * p.s / 500;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, effect.life);
+
+    // 중앙의 짧은 빛 번쩍임
+    const glow = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, radius * 1.8);
+    glow.addColorStop(0, '#ffffff');
+    glow.addColorStop(0.35, effect.color);
+    glow.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, radius * 1.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 바깥으로 튀는 작은 파편
+    effect.particles.forEach(particle => {
+      const distance = progress * particle.speed * p.s * 2.2;
+      const px = p.x + Math.cos(particle.angle) * distance;
+      const py = p.y + Math.sin(particle.angle) * distance;
+      ctx.fillStyle = effect.color;
+      ctx.beginPath();
+      ctx.arc(px, py, particle.size * effect.life, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    ctx.restore();
+  });
 }
 
 function draw() {
@@ -701,6 +765,7 @@ function draw() {
   if (state !== 'menu' && ball.z < 0.5) drawBallObj();
 
   if (state !== 'menu') drawRacket(player, '#d92626', '#d4a373', true);
+  drawHitEffects();
 
   if (state === 'menu') {
     ctx.fillStyle = 'rgba(0,0,0,0.62)';

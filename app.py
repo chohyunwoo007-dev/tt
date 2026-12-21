@@ -388,11 +388,14 @@ function drawRacket(p, rubberColor, sideColor, isPlayer) {
 
   const tilt = (isPlayer ? p.vx * 3.5 : 0) + (isPlayer ? -p.swing * 0.45 : p.swing * 0.45);
 
-  // 좌우 방향키를 누르면 라켓을 손목으로 돌리는 동작
+  // 좌우 방향키를 누르면 손잡이 중앙을 축으로 라켓 전체가 360도 회전
   const spinKey = isPlayer && (keys.ArrowLeft || keys.ArrowRight);
   const spinDirection = keys.ArrowLeft ? -1 : 1;
-  const spinAngle = spinKey ? Math.sin(performance.now() * 0.018) * 1.05 * spinDirection : 0;
+  const spinAngle = spinKey ? (performance.now() * 0.012 * spinDirection) % (Math.PI * 2) : 0;
+  const handlePivotY = scale * 1.22;
+  ctx.translate(0, handlePivotY);
   ctx.rotate(tilt + spinAngle);
+  ctx.translate(0, -handlePivotY);
 
   // 드라이브는 불꽃 오라, 커트는 푸른 에너지 오라
   const driveAura = isPlayer && keys.ArrowUp;

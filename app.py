@@ -79,8 +79,16 @@ function playHitSound(power = 1) {
 
 // 방향키 상태 추적
 const keys = { ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false };
+
+// 좌우 키를 한 번 누를 때마다 손잡이의 길이 방향 축을 기준으로 정확히 한 바퀴 회전
+const racketSpin = { angle: 0, direction: 1, active: false };
 window.addEventListener('keydown', e => {
   if (e.key in keys) {
+    if (!keys[e.key] && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      racketSpin.angle = 0;
+      racketSpin.direction = e.key === 'ArrowLeft' ? -1 : 1;
+      racketSpin.active = true;
+    }
     keys[e.key] = true;
     e.preventDefault();
   }
@@ -388,40 +396,80 @@ function drawRacket(p, rubberColor, sideColor, isPlayer) {
 
   const tilt = (isPlayer ? p.vx * 3.5 : 0) + (isPlayer ? -p.swing * 0.45 : p.swing * 0.45);
 
-  // 좌우 방향키를 누르면 손잡이 중앙을 축으로 라켓 전체가 360도 회전
-  const spinKey = isPlayer && (keys.ArrowLeft || keys.ArrowRight);
-  const spinDirection = keys.ArrowLeft ? -1 : 1;
-  const spinAngle = spinKey ? (performance.now() * 0.012 * spinDirection) % (Math.PI * 2) : 0;
-  const handlePivotY = scale * 1.22;
-  ctx.translate(0, handlePivotY);
-  ctx.rotate(tilt + spinAngle);
-  ctx.translate(0, -handlePivotY);
+  // 손잡이의 긴 방향(라켓 목에서 손잡이 끝으로 이어지는 선)을 축으로 회전.
+  // 화면에서는 라켓 면이 정면→옆면→뒷면→옆면→정면 순서로 보이도록 폭을 압축한다.
+  ctx.rotate(tilt);
+  const spinAngle = isPlayer ? racketSpin.angle : 0;
 
-  // 드라이브는 불꽃 오라, 커트는 푸른 에너지 오라
+  // 드라이브는 활활 타오르는 불꽃, 커트는 푸른 에너지 오라
   const driveAura = isPlayer && keys.ArrowUp;
   const cutAura = isPlayer && keys.ArrowDown;
+  const now = performance.now();
+
   if (driveAura || cutAura) {
-    const auraColor = driveAura ? '#ff542e' : '#28bfff';
-    const pulse = 0.78 + Math.sin(performance.now() * 0.025) * 0.22;
+    const auraColor = driveAura ? '#ff4a12' : '#28bfff';
+    const pulse = 0.72 + Math.sin(now * 0.025) * 0.20;
     ctx.save();
-    ctx.globalAlpha = 0.78 * pulse;
+    ctx.globalAlpha = pulse;
     ctx.shadowColor = auraColor;
-    ctx.shadowBlur = driveAura ? 25 : 22;
+    ctx.shadowBlur = driveAura ? 34 : 22;
     ctx.strokeStyle = auraColor;
-    ctx.lineWidth = scale * 0.20;
+    ctx.lineWidth = scale * 0.22;
     ctx.beginPath();
-    ctx.ellipse(0, scale * 0.08, scale * 1.02, scale * 1.10, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, scale * 0.08, scale * 1.02, scale * 1.12, 0, 0, Math.PI * 2);
     ctx.stroke();
 
-    // 라켓 둘레를 감싸는 작은 불꽃/푸른 에너지 조각
-    for (let i = 0; i < 7; i++) {
-      const a = performance.now() * (driveAura ? 0.009 : -0.008) + i * Math.PI * 2 / 7;
-      const fx = Math.cos(a) * scale * (0.92 + 0.10 * Math.sin(a * 3 + performance.now() * 0.02));
-      const fy = scale * 0.08 + Math.sin(a) * scale * 1.02;
-      ctx.fillStyle = driveAura ? (i % 2 ? '#ffb02e' : '#fff0a0') : (i % 2 ? '#147bff' : '#c8f7ff');
-      ctx.beginPath();
-      ctx.arc(fx, fy, scale * (driveAura ? 0.10 : 0.075), 0, Math.PI * 2);
-      ctx.fill();
+    if (driveAura) {
+      // 라켓 가장자리에서 위로 솟구치는 여러 갈래의 불꽃 혀
+      for (let i = 0; i < 17; i++) {
+        const a = (i / 17) * Math.PI * 2 + now * 0.0018;
+        const wobble = Math.sin(now * 0.018 + i * 2.1);
+        const bx = Math.cos(a) * scale * 0.83;
+        const by = scale * 0.08 + Math.sin(a) * scale * 0.90;
+        const length = scale * (0.30 + 0.20 * (0.5 + 0.5 * wobble));
+        const bend = Math.sin(now * 0.014 + i) * scale * 0.13;
+        const tipX = bx + Math.cos(a) * length * 0.45 + bend;
+        const tipY = by + Math.sin(a) * length - scale * 0.10;
+
+        const flame = ctx.createLinearGradient(bx, by, tipX, tipY);
+        flame.addColorStop(0, '#ff2b08');
+        flame.addColorStop(0.48, '#ff7a12');
+        flame.addColorStop(0.82, '#ffd43b');
+        flame.addColorStop(1, 'rgba(255,245,170,0)');
+        ctx.fillStyle = flame;
+        ctx.beginPath();
+        ctx.moveTo(bx - scale * 0.10, by);
+        ctx.quadraticCurveTo(bx - scale * 0.18 + bend, by - length * 0.48, tipX, tipY);
+        ctx.quadraticCurveTo(bx + scale * 0.12 + bend, by - length * 0.25, bx + scale * 0.10, by + scale * 0.04);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // 뜨거운 불티가 위로 튀는 효과
+      for (let i = 0; i < 22; i++) {
+        const phase = (now * 0.0017 + i * 0.618) % 1;
+        const angle = i * 2.399 + now * 0.002;
+        const orbit = scale * (0.78 + 0.22 * Math.sin(i * 4.1));
+        const sx = Math.cos(angle) * orbit;
+        const sy = scale * 0.08 + Math.sin(angle) * orbit - phase * scale * 0.72;
+        ctx.globalAlpha = (1 - phase) * 0.95;
+        ctx.fillStyle = i % 3 === 0 ? '#fff6a0' : (i % 2 ? '#ffb323' : '#ff4b13');
+        ctx.shadowColor = '#ff5a0a';
+        ctx.shadowBlur = scale * 0.20;
+        ctx.beginPath();
+        ctx.arc(sx, sy, scale * (0.025 + 0.035 * (1 - phase)), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      for (let i = 0; i < 9; i++) {
+        const a = now * -0.008 + i * Math.PI * 2 / 9;
+        const fx = Math.cos(a) * scale * 0.95;
+        const fy = scale * 0.08 + Math.sin(a) * scale * 1.02;
+        ctx.fillStyle = i % 2 ? '#147bff' : '#c8f7ff';
+        ctx.beginPath();
+        ctx.arc(fx, fy, scale * 0.085, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.restore();
   }
@@ -442,14 +490,19 @@ function drawRacket(p, rubberColor, sideColor, isPlayer) {
   ctx.fillStyle = '#8b5a2b';
   ctx.fillRect(-handleW/2 + 2, scale * 0.9, handleW - 4, handleH * 0.12);
 
+  // 손잡이는 회전축이므로 그대로 두고, 라켓 머리만 축 회전에 맞춰 옆면처럼 얇아졌다가 뒤집힌다.
+  const faceWidth = Math.max(0.035, Math.abs(Math.cos(spinAngle)));
+  ctx.save();
+  ctx.scale(faceWidth, 1);
+
   ctx.fillStyle = sideColor;
   ctx.beginPath();
   ctx.ellipse(0, scale * 0.08, scale * 0.88, scale * 0.95, 0, 0, Math.PI * 2);
   ctx.fill();
 
   const grad = ctx.createRadialGradient(-scale*0.25, -scale*0.25, scale*0.1, 0, 0, scale*0.95);
-  grad.addColorStop(0, isPlayer ? '#ff4a4a' : '#4a4a4a');
-  grad.addColorStop(1, rubberColor);
+  grad.addColorStop(0, Math.cos(spinAngle) < 0 ? '#333333' : (isPlayer ? '#ff4a4a' : '#4a4a4a'));
+  grad.addColorStop(1, Math.cos(spinAngle) < 0 ? '#111111' : rubberColor);
   ctx.fillStyle = grad;
   ctx.beginPath();
   ctx.ellipse(0, 0, scale * 0.86, scale * 0.92, 0, 0, Math.PI * 2);
@@ -458,6 +511,7 @@ function drawRacket(p, rubberColor, sideColor, isPlayer) {
   ctx.strokeStyle = '#e8d8b8';
   ctx.lineWidth = Math.max(2, scale * 0.055);
   ctx.stroke();
+  ctx.restore();
 
   ctx.restore();
 }
@@ -552,6 +606,14 @@ function update() {
 
   if (player.swing > 0) player.swing = Math.max(0, player.swing - 0.12);
   if (ai.swing > 0) ai.swing = Math.max(0, ai.swing - 0.12);
+
+  if (racketSpin.active) {
+    racketSpin.angle += 0.22 * racketSpin.direction;
+    if (Math.abs(racketSpin.angle) >= Math.PI * 2) {
+      racketSpin.angle = 0;
+      racketSpin.active = false;
+    }
+  }
 
   // AI 서브
   if (!ball.inPlay && serveTurn === 'ai') {
@@ -833,7 +895,7 @@ function draw() {
   ctx.fillStyle = '#b4c8dc'; ctx.textAlign = 'left';
   ctx.fillText(`난이도: ${DIFFS[currentDiff].name}`, 28, 38);
 
-  const spinTxt = keys.ArrowLeft ? '좌회전 ' : (keys.ArrowRight ? '우회전 ' : '');
+  const spinTxt = keys.ArrowLeft ? '축회전 ' : (keys.ArrowRight ? '축회전 ' : '');
   const shotTxt = keys.ArrowUp ? '드라이브(↑)' : (keys.ArrowDown ? '커트(↓)' : '일반');
   const indicatorColor = keys.ArrowUp ? '#ff7b54' : (keys.ArrowDown ? '#66d9ff' : '#e0e8f5');
   ctx.fillStyle = 'rgba(0,0,0,0.45)';
@@ -848,7 +910,7 @@ function draw() {
   }
 
   ctx.textAlign = 'center'; ctx.fillStyle = '#ffd8a8'; ctx.font = '15px Malgun Gothic';
-  ctx.fillText('방향키+클릭 → ↑:드라이브 / ↓:커트 / ←·→:횡회전 | 빠른 타이밍(PERFECT)일수록 구질·스핀 강화!', W/2, H - 16);
+  ctx.fillText('방향키+클릭 → ↑:드라이브 / ↓:커트 / ←·→:라켓 축 1회전 | 빠른 타이밍(PERFECT)일수록 구질·스핀 강화!', W/2, H - 16);
 
   if (state === 'gameover') {
     const elapsed = (performance.now() - victoryStartedAt) / 1000;
